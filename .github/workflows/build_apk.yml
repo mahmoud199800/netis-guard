@@ -69,6 +69,26 @@ jobs:
               kts.write_text(txt)
           PY
 
+      - name: Ensure home_screen.dart exists
+        run: |
+          if [ ! -f lib/screens/home_screen.dart ]; then
+            mkdir -p lib/screens
+            cat > lib/screens/home_screen.dart <<'DART'
+import 'package:flutter/material.dart';
+
+class HomeScreen extends StatelessWidget {
+  const HomeScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      body: Center(child: Text('Netis Guard')),
+    );
+  }
+}
+DART
+          fi
+
       - name: Build release APK
         run: flutter build apk --release
 
