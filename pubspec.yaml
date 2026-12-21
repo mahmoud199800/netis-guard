@@ -1,0 +1,17 @@
+name: netis_guard
+description: تطبيق عربي بسيط لمراقبة أجهزة راوتر Netis N3D وإرسال إشعارات الدخول.
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.2.2
+  flutter_secure_storage: ^9.2.2
+  flutter_local_notifications: ^17.2.4
+
+flutter:
+  uses-material-design: true
