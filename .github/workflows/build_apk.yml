@@ -1,0 +1,57 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main" ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.0'
+          channel: 'stable'
+          cache: true
+
+      - name: Ensure Android project files exist
+        run: |
+          if [ ! -f "android/app/build.gradle" ] && [ ! -f "android/app/build.gradle.kts" ]; then
+            flutter create --platforms=android --org com.netisguard.app --project-name netis_guard .
+          fi
+
+      - name: Configure AndroidManifest permissions & cleartext HTTP
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          txt = p.read_text(encoding="utf-8")
+          perms = [
+              '<uses-permission android:name="android.permission.INTERNET"/>',
+              '<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>',
+          ]
+          for perm in perms:
+              if perm not in txt:
+                  idx = txt.find(">") + 1
+                  txt = txt[:idx] + "\n    " + perm + txt[idx:]
+          if "android:usesCleartextTraffic=" not in txt:
+              txt = txt.replace("<application ", '<application android:usesCleartextTraffic="true" ', 1)
+          p.write_text(txt, encoding="utf-8")
+          PY
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: netis-guard-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
