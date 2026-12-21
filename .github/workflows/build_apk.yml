@@ -48,6 +48,17 @@ jobs:
         run: flutter pub get
 
       - name: Build release APK
+      - name: Force Gradle 8.11.1 wrapper
+        run: |
+          mkdir -p android/gradle/wrapper
+          cat > android/gradle/wrapper/gradle-wrapper.properties <<'PROP'
+          distributionBase=GRADLE_USER_HOME
+          distributionPath=wrapper/dists
+          distributionUrl=https\://services.gradle.org/distributions/gradle-8.11.1-bin.zip
+          zipStoreBase=GRADLE_USER_HOME
+          zipStorePath=wrapper/dists
+          PROP
+      - name: Build APK
         run: flutter build apk --release
 
       - name: Upload APK artifact
