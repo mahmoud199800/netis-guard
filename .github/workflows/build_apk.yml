@@ -27,6 +27,9 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Migrate Android project to v2 embedding
+        run: flutter create --platforms=android --org com.example.netis_guard .
+
       - name: Force Gradle 8.11.1 wrapper
         run: |
           mkdir -p android/gradle/wrapper
