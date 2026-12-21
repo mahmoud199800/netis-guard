@@ -1,0 +1,266 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import '../models/device_item.dart';
+import '../services/notification_service.dart';
+import '../services/router_service.dart';
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  final RouterService _routerService = RouterService();
+  final _hostCtrl = TextEditingController(text: '192.168.1.1');
+  final _userCtrl = TextEditingController(text: 'guest');
+  final _passCtrl = TextEditingController();
+
+  int _intervalSec = 30;
+  bool _demoMode = true;
+  bool _monitoring = false;
+  bool _loading = false;
+  String _statusText = 'جاهز للبدء';
+
+  Set<String> _knownMacs = {};
+  List<DeviceItem> _devices = [];
+  List<String> _logs = [];
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _initConfig();
+  }
+
+  Future<void> _initConfig() async {
+    final cfg = await _routerService.loadConfig();
+    setState(() {
+      _hostCtrl.text = cfg.host;
+      _userCtrl.text = cfg.username;
+      _passCtrl.text = cfg.password;
+      _intervalSec = cfg.intervalSeconds;
+      _demoMode = cfg.demoMode;
+    });
+  }
+
+  RouterConfig _currentConfig() => RouterConfig(
+        host: _hostCtrl.text,
+        username: _userCtrl.text,
+        password: _passCtrl.text,
+        intervalSeconds: _intervalSec,
+        demoMode: _demoMode,
+      );
+
+  Future<void> _saveAndScanOnce() async {
+    final cfg = _currentConfig();
+    await _routerService.saveConfig(cfg);
+
+    setState(() {
+      _loading = true;
+      _statusText = 'جاري فحص الراوتر...';
+    });
+
+    try {
+      final fetched = await _routerService.fetchConnectedDevices(cfg);
+      final currentMacs = fetched.map((d) => d.mac.toUpperCase()).toSet();
+
+      final newMacs =
+          _knownMacs.isEmpty ? <String>{} : currentMacs.difference(_knownMacs);
+
+      final updated = fetched
+          .map((d) => d.copyWith(isNew: newMacs.contains(d.mac.toUpperCase())))
+          .toList();
+
+      for (final dev in updated.where((d) => d.isNew)) {
+        await NotificationService.showNewDeviceNotification(
+          name: dev.name,
+          mac: dev.mac,
+          ip: dev.ip,
+        );
+        _logs.insert(
+          0,
+          'دخول جديد: ${dev.name} (${dev.mac}) — ${TimeOfDay.now().format(context)}',
+        );
+      }
+
+      _knownMacs = currentMacs;
+      setState(() {
+        _devices = updated;
+        _statusText = 'متصل — عدد الأجهزة: ${updated.length}';
+      });
+    } catch (e) {
+      setState(() {
+        _statusText = e.toString().replaceFirst('Exception: ', '');
+      });
+    } finally {
+      setState(() => _loading = false);
+    }
+  }
+
+  void _toggleMonitoring() {
+    if (_monitoring) {
+      _timer?.cancel();
+      setState(() {
+        _monitoring = false;
+        _statusText = 'تم إيقاف المراقبة التلقائية';
+      });
+      return;
+    }
+
+    setState(() => _monitoring = true);
+    _saveAndScanOnce();
+    _timer = Timer.periodic(
+      Duration(seconds: _intervalSec),
+      (_) => _saveAndScanOnce(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _hostCtrl.dispose();
+    _userCtrl.dispose();
+    _passCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('مراقب راوتر Netis N3D'),
+          centerTitle: true,
+        ),
+        body: ListView(
+          padding: const EdgeInsets.all(14),
+          children: [
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  children: [
+                    TextField(
+                      controller: _hostCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'عنوان الراوتر',
+                        hintText: '192.168.1.1',
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _userCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'اسم المستخدم',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: _passCtrl,
+                            obscureText: true,
+                            decoration: const InputDecoration(
+                              labelText: 'كلمة المرور',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('وضع التجربة (بيانات وهمية للاختبار)'),
+                      value: _demoMode,
+                      onChanged: (v) => setState(() => _demoMode = v),
+                    ),
+                    Row(
+                      children: [
+                        const Text('فترة الفحص: '),
+                        DropdownButton<int>(
+                          value: _intervalSec,
+                          items: const [15, 30, 60, 120]
+                              .map((s) => DropdownMenuItem(
+                                    value: s,
+                                    child: Text('$s ثانية'),
+                                  ))
+                              .toList(),
+                          onChanged: (v) {
+                            if (v != null) setState(() => _intervalSec = v);
+                          },
+                        ),
+                        const Spacer(),
+                        FilledButton.icon(
+                          onPressed: _loading ? null : _saveAndScanOnce,
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('فحص الآن'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: _toggleMonitoring,
+                        icon: Icon(
+                          _monitoring ? Icons.stop : Icons.play_arrow,
+                        ),
+                        label: Text(
+                          _monitoring
+                              ? 'إيقاف المراقبة التلقائية'
+                              : 'بدء المراقبة التلقائية',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'الحالة: $_statusText',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'الأجهزة المتصلة',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            ..._devices.map(
+              (d) => Card(
+                color: d.isNew ? Colors.amber.shade100 : null,
+                child: ListTile(
+                  leading: Icon(
+                    d.isNew ? Icons.fiber_new : Icons.devices,
+                  ),
+                  title: Text(d.name),
+                  subtitle: Text('IP: ${d.ip}  |  MAC: ${d.mac}'),
+                ),
+              ),
+            ),
+            if (_logs.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              const Text(
+                'سجل التنبيهات',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              ..._logs.take(10).map(
+                    (line) => ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.notifications_active),
+                      title: Text(line),
+                    ),
+                  ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
