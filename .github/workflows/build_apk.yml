@@ -2,80 +2,49 @@ name: Build Android APK
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up Java 17
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
 
-      - name: Install dependencies
-        run: flutter pub get
+      - run: flutter pub get
 
-      - name: Migrate Android project to v2 embedding
-        run: flutter create --platforms=android --org com.example.netis_guard .
+      - run: flutter create --platforms=android --org com.example.netis_guard .
 
-      - name: Force Gradle 9.5.0 wrapper
+      - name: Set Gradle 9.5.0
         run: |
           mkdir -p android/gradle/wrapper
-          printf "distributionBase=GRADLE_USER_HOME\ndistributionPath=wrapper/dists\ndistributionUrl=https\\://services.gradle.org/distributions/gradle-9.5.0-bin.zip\nzipStoreBase=GRADLE_USER_HOME\nzipStorePath=wrapper/dists\n" > android/gradle/wrapper/gradle-wrapper.properties
+          echo "distributionBase=GRADLE_USER_HOME" > android/gradle/wrapper/gradle-wrapper.properties
+          echo "distributionPath=wrapper/dists" >> android/gradle/wrapper/gradle-wrapper.properties
+          echo "distributionUrl=https://services.gradle.org/distributions/gradle-9.5.0-bin.zip" >> android/gradle/wrapper/gradle-wrapper.properties
+          echo "zipStoreBase=GRADLE_USER_HOME" >> android/gradle/wrapper/gradle-wrapper.properties
+          echo "zipStorePath=wrapper/dists" >> android/gradle/wrapper/gradle-wrapper.properties
 
-      - name: Enable core library desugaring
+      - name: Enable desugaring
         run: |
-          GRADLE_KTS="android/app/build.gradle.kts"
-          if [ -f "$GRADLE_KTS" ]; then
-            sed -i '0,/compileOptions {/s/compileOptions {/compileOptions {\n        isCoreLibraryDesugaringEnabled = true/' "$GRADLE_KTS"
-            if ! grep -q "desugar_jdk_libs" "$GRADLE_KTS"; then
-              cat <<'KTS' >> "$GRADLE_KTS"
-
-dependencies {
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
-}
-KTS
-            fi
+          f="android/app/build.gradle.kts"
+          if [ -f "$f" ]; then
+            grep -q "isCoreLibraryDesugaringEnabled" "$f" || sed -i 's/compileOptions {/compileOptions {\n        isCoreLibraryDesugaringEnabled = true/' "$f"
+            grep -q "desugar_jdk_libs" "$f" || printf '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n' >> "$f"
           fi
 
-      - name: Ensure home_screen.dart exists
-        run: |
-          if [ ! -f lib/screens/home_screen.dart ]; then
-            mkdir -p lib/screens
-            cat <<'DART' > lib/screens/home_screen.dart
-import 'package:flutter/material.dart';
+      - run: flutter build apk --release
 
-class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Scaffold(
-      body: Center(child: Text('Netis Guard')),
-    );
-  }
-}
-DART
-          fi
-
-      - name: Build release APK
-        run: flutter build apk --release
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: netis-guard-apk
           path: build/app/outputs/flutter-apk/app-release.apk
