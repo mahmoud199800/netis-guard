@@ -53,14 +53,12 @@ jobs:
               desugar_done = 1
               next
             }
-            /dependencies[[:space:]]*\{/ && !dep_done {
-              print
-              print "    coreLibraryDesugaring(\"com.android.tools:desugar_jdk_libs:2.1.4\")"
-              dep_done = 1
-              next
-            }
             { print }
             ' "$GRADLE_KTS" > "$TMP_GRADLE" && mv "$TMP_GRADLE" "$GRADLE_KTS"
+
+            if ! grep -q "desugar_jdk_libs" "$GRADLE_KTS"; then
+              printf '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n' >> "$GRADLE_KTS"
+            fi
           fi
 
       - name: Ensure home_screen.dart exists
@@ -68,19 +66,19 @@ jobs:
           if [ ! -f lib/screens/home_screen.dart ]; then
             mkdir -p lib/screens
             cat > lib/screens/home_screen.dart <<'DART'
-          import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
-          class HomeScreen extends StatelessWidget {
-            const HomeScreen({super.key});
+class HomeScreen extends StatelessWidget {
+  const HomeScreen({super.key});
 
-            @override
-            Widget build(BuildContext context) {
-              return const Scaffold(
-                body: Center(child: Text('Netis Guard')),
-              );
-            }
-          }
-          DART
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      body: Center(child: Text('Netis Guard')),
+    );
+  }
+}
+DART
           fi
 
       - name: Build release APK
