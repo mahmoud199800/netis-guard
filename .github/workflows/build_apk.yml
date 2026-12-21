@@ -41,6 +41,34 @@ jobs:
           zipStorePath=wrapper/dists
           PROP
 
+      - name: Enable core library desugaring
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          kts = Path("android/app/build.gradle.kts")
+          if kts.exists():
+              txt = kts.read_text()
+              if "isCoreLibraryDesugaringEnabled" not in txt:
+                  txt = re.sub(
+                      r"(compileOptions\s*\{)",
+                      r"\1\n    isCoreLibraryDesugaringEnabled = true",
+                      txt,
+                      count=1,
+                  )
+              if "desugar_jdk_libs" not in txt:
+                  if "dependencies {" in txt:
+                      txt = txt.replace(
+                          "dependencies {",
+                          'dependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")',
+                          1,
+                      )
+                  else:
+                      txt += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+              kts.write_text(txt)
+          PY
+
       - name: Build release APK
         run: flutter build apk --release
 
