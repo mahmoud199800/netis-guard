@@ -43,27 +43,31 @@ jobs:
 
       - name: Enable core library desugaring
         run: |
-          awk '
-          /compileOptions[[:space:]]*\{/ && !desugar_done {
-            print
-            print "    isCoreLibraryDesugaringEnabled = true"
-            desugar_done = 1
-            next
-          }
-          /dependencies[[:space:]]*\{/ && !dep_done {
-            print
-            print "    coreLibraryDesugaring(\"com.android.tools:desugar_jdk_libs:2.1.4\")"
-            dep_done = 1
-            next
-          }
-          { print }
-          ' android/app/build.gradle.kts > "$TMPDIR/build.gradle.kts.new" && mv "$TMPDIR/build.gradle.kts.new" android/app/build.gradle.kts
+          GRADLE_KTS="android/app/build.gradle.kts"
+          if [ -f "$GRADLE_KTS" ]; then
+            TMP_GRADLE="${RUNNER_TEMP:-$PWD}/.build.gradle.kts.tmp"
+            awk '
+            /compileOptions[[:space:]]*\{/ && !desugar_done {
+              print
+              print "    isCoreLibraryDesugaringEnabled = true"
+              desugar_done = 1
+              next
+            }
+            /dependencies[[:space:]]*\{/ && !dep_done {
+              print
+              print "    coreLibraryDesugaring(\"com.android.tools:desugar_jdk_libs:2.1.4\")"
+              dep_done = 1
+              next
+            }
+            { print }
+            ' "$GRADLE_KTS" > "$TMP_GRADLE" && mv "$TMP_GRADLE" "$GRADLE_KTS"
+          fi
 
       - name: Ensure home_screen.dart exists
         run: |
           if [ ! -f lib/screens/home_screen.dart ]; then
             mkdir -p lib/screens
-            cat <<'DART' > lib/screens/home_screen.dart
+            cat > lib/screens/home_screen.dart <<'DART'
           import 'package:flutter/material.dart';
 
           class HomeScreen extends StatelessWidget {
