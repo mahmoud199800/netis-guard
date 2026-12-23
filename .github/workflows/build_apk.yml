@@ -27,33 +27,16 @@ jobs:
 
       - name: Ensure INTERNET permission
         run: |
-          python3 - <<'PYS'
-          import xml.etree.ElementTree as ET
-          from pathlib import Path
-
-          p = Path("android/app/src/main/AndroidManifest.xml")
-          if not p.exists():
-              raise SystemExit("AndroidManifest.xml not found")
-
-          ns = "http://schemas.android.com/apk/res/android"
-          ET.register_namespace("android", ns)
-          tree = ET.parse(p)
-          root = tree.getroot()
-
-          perm_key = f"{{{ns}}}name"
-          has_internet = any(
-              elem.tag == "uses-permission" and elem.attrib.get(perm_key) == "android.permission.INTERNET"
-              for elem in root.findall("uses-permission")
-          )
-          if not has_internet:
-              elem = ET.Element("uses-permission", {perm_key: "android.permission.INTERNET"})
-              root.insert(0, elem)
-              tree.write(p, encoding="utf-8", xml_declaration=True)
-
-          print("=== AndroidManifest.xml ===")
-          print(p.read_text(encoding="utf-8"))
-          PYS
-
+          M="android/app/src/main/AndroidManifest.xml"
+          if [ -f "$M" ]; then
+            grep -q "android.permission.INTERNET" "$M" || sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />
+    <application|' "$M"
+            echo "=== INTERNET CHECK ==="
+            grep -n "INTERNET" "$M"
+          else
+            echo "ERROR: AndroidManifest.xml not found!"
+            exit 1
+          fi
       - name: Set Gradle 9.5.0
         run: |
           mkdir -p android/gradle/wrapper
