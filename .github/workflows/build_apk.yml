@@ -28,15 +28,25 @@ jobs:
       - name: Ensure INTERNET permission
         run: |
           M="android/app/src/main/AndroidManifest.xml"
-          if [ -f "$M" ]; then
-            grep -q "android.permission.INTERNET" "$M" || sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />
-    <application|' "$M"
-            echo "=== INTERNET CHECK ==="
-            grep -n "INTERNET" "$M"
-          else
+          if [ ! -f "$M" ]; then
             echo "ERROR: AndroidManifest.xml not found!"
             exit 1
           fi
+          python3 - <<'EOF'
+          from pathlib import Path
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          s = p.read_text(encoding="utf-8")
+          tag = '<uses-permission android:name="android.permission.INTERNET" />'
+          if tag not in s:
+              if "<application" in s:
+                  s = s.replace("<application", tag + "
+    <application", 1)
+              else:
+                  s = s.replace("</manifest>", "    " + tag + "
+</manifest>", 1)
+              p.write_text(s, encoding="utf-8")
+          print("INTERNET_OK=" + str(tag in p.read_text(encoding="utf-8")))
+          EOF
       - name: Set Gradle 9.5.0
         run: |
           mkdir -p android/gradle/wrapper
